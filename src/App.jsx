@@ -1,29 +1,54 @@
 import { useState, useEffect } from 'react'
-import axios from 'axios'
 import Filter from "./components/Filter";
 import PersonForm from './components/PersonForm';
 import Persons from './components/Persons';
+import personService from './services/persons';
 
 const App = () => {
   const [persons, setPersons] = useState([])
-
   const [newFilter, setNewFilter] = useState('')
   const [newName, setNewName] = useState('')
   const [newNumber, setNewNumber] = useState('')
 
+  useEffect(() => {
+  personService
+    .getAll()
+    .then(initialPersons => {
+      setPersons(initialPersons)
+  })
+  }, [])
+
   const addPerson = (event) => {
-    event.preventDefault ()
-    if (persons.find(person => person.name === newName)) {
-      alert (`${newName} is already added to phonebook`)
+    event.preventDefault()
+    if (newName.trim() === '' || newNumber.trim() === '') {
+      alert('Both name and number are required')
+      return
+    }
+    const personExist = persons.find(person => person.name.toLowerCase() === newName.toLowerCase())
+    if (personExist) {
+      if (window.confirm(`${newName} is already added to phonebook, replace the old number with a new one?`)) {
+        const updateNum = {...personExist, number: newNumber}
+        personService
+          .update(personExist.id, updateNum)
+          .then(returnedPerson => {
+            setPersons(persons.map(person => personExist.id === person.id ? returnedPerson : person))
+            setNewName('')
+            setNewNumber('')
+          })
+      }
       return
     }
     const datePerson = {
       name: newName,
       number: newNumber
     }
-    setPersons(persons.concat(datePerson))
-    setNewName('')
-    setNewNumber('')
+    personService
+    .create(datePerson)
+    .then(returnedPerson => {
+      setPersons(persons.concat(returnedPerson))
+      setNewName('')
+      setNewNumber('')
+    })
   }
 
   const handleNameChange = (event) => {
@@ -38,21 +63,26 @@ const App = () => {
 
   const filterList = persons.filter((person) => person.name.toLowerCase().includes(newFilter.toLowerCase()) );
 
-  useEffect(() => {
-  axios
-    .get('http://localhost:3001/persons')
-    .then(response => {
-      console.log('promise fulfilled')
-      setPersons(response.data)
-    })
-}, [])
+  const deletePerson = id => {
+    const person = persons.find(n => n.id === id)
+    if (window.confirm(`Delete '${person.name}'?`)) {
+      personService
+      .remove(id)
+      .then(() => {
+        setPersons(persons.filter(n => n.id !==id))
+      })
+    }
+  }
 
   return (
     <div>
       <h2>Phonebook</h2>
       <Filter value={newFilter} onChange={handleFilterChange} />
       <PersonForm newName={newName} handleNameChange={handleNameChange} newNumber={newNumber} handleNumberChange={handleNumberChange} addPerson={addPerson} />
-      <Persons filterList={filterList}/>
+      <Persons
+        filterList={filterList}
+        deletePerson={deletePerson}
+      />
     </div>
   )
 }
